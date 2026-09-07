@@ -1,5 +1,8 @@
-package org.example;
+package org.example.clientv2;
+
+import io.reactivex.rxjava3.core.Single;
+import org.example.response.ApiResponse;
 
 public interface ApiClientV2 {
-    ApiResponseV2 callApi() throws Exception;
+    Single<ApiResponse> callApi();
 }

@@ -1,5 +1,6 @@
-package org.example;
+package org.example.response;
 
+import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.ToString;
@@ -7,6 +8,7 @@ import lombok.ToString;
 @Data
 @Builder
 @ToString
+@AllArgsConstructor
 public class ApiResponse {
     private String threadName;
     private int statusCode;

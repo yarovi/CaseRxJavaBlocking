@@ -1,87 +1,150 @@
-package org.example;
+package org.example.thread.v1;
 
-import io.reactivex.rxjava3.core.Observable;
-import io.reactivex.rxjava3.core.Scheduler;
-import io.reactivex.rxjava3.schedulers.Schedulers;
+import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.example.clientv1.ApiClient;
+import org.example.response.ApiResponse;
+import org.example.clientv1.HttpApiClient;
+import org.example.config.ConfigLoader;
+import org.example.dto.ExecutionResult;
+import org.example.thread.TaskExecutor;
 
-import java.util.concurrent.TimeUnit;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
+
+@AllArgsConstructor
 @Slf4j
 public class RxJavaExecutor implements TaskExecutor {
+
     private final ConfigLoader config;
     private final ApiClient apiClient;
-    private final Scheduler scheduler;
-    private io.reactivex.rxjava3.disposables.Disposable disposable;
 
     public RxJavaExecutor() {
         this.config = ConfigLoader.getInstance();
         this.apiClient = new HttpApiClient();
-        this.scheduler = Schedulers.computation();
     }
 
     @Override
-    public void executeTasks() {
-        log.info("Iniciando ejecución RxJava con {} hilos", config.getThreadCount());
+    public ExecutionResult executeTasks() {
 
-        long startTime = System.currentTimeMillis();
+        int taskCount =
+                config.getThreadCount();
 
-        disposable = Observable.range(1, config.getThreadCount())
-                .subscribeOn(scheduler)
-                .flatMap(i ->
-                        Observable.fromCallable(() -> {
-                                    Thread.currentThread().setName("RxJava-Thread-" + i);
-                                    return apiClient.callApi();
-                                })
-                                .subscribeOn(scheduler)
-                                .timeout(config.getTimeout(), TimeUnit.MILLISECONDS)
-                                .onErrorReturn(throwable -> {
-                                    log.error("Error en llamada RxJava: {}", throwable.getMessage());
-                                    return ApiResponse.builder()
-                                            .threadName("RxJava-Thread-" + i)
-                                            .statusCode(500)
-                                            .responseBody(throwable.getMessage())
-                                            .duration(0)
-                                            .success(false)
-                                            .build();
-                                })
-                )
-                .doOnNext(response -> {
-                    log.debug("Respuesta RxJava: {}", response);
-                })
-                .toList()
-                .subscribe(
-                        responses -> {
-                            long totalDuration = System.currentTimeMillis() - startTime;
-                            processResults(responses, totalDuration);
-                        },
-                        error -> {
-                            log.error("Error en ejecución RxJava: {}", error.getMessage());
-                        }
+        int poolSize =
+                config.getThreadPoolSize();
+
+        log.info(
+                "Ejecutando {} tareas con pool de {} threads",
+                taskCount,
+                poolSize
+        );
+
+        ExecutorService executor =
+                Executors.newFixedThreadPool(
+                        poolSize
                 );
-    }
 
-    private void processResults(java.util.List<ApiResponse> responses, long totalDuration) {
-        long successCount = responses.stream().filter(ApiResponse::isSuccess).count();
-        long failCount = responses.size() - successCount;
-        double avgDuration = responses.stream()
-                .mapToLong(ApiResponse::getDuration)
-                .average()
-                .orElse(0.0);
+        long start =
+                System.currentTimeMillis();
 
-        log.info("=== RESUMEN EJECUCIÓN RXJAVA ===");
-        log.info("Total: {} | Exitosos: {} | Fallidos: {}",
-                responses.size(), successCount, failCount);
-        log.info("Tiempo promedio: {}ms | Total: {}ms",
-                avgDuration, totalDuration);
+        try {
+
+            List<Future<ApiResponse>> futures =
+                    new ArrayList<>();
+
+            for (int taskId = 1;
+                 taskId <= taskCount;
+                 taskId++) {
+
+                int id = taskId;
+
+                log.info(
+                        "[SUBMIT] Task {}",
+                        id
+                );
+
+                Future<ApiResponse> future =
+                        executor.submit(() -> {
+
+                            log.info(
+                                    "[START] Task {} -> {}",
+                                    id,
+                                    Thread.currentThread().getName()
+                            );
+
+                            ApiResponse result =
+                                    apiClient.callApi();
+
+                            log.info(
+                                    "[END] Task {} -> {}",
+                                    id,
+                                    Thread.currentThread().getName()
+                            );
+
+                            return result;
+                        });
+
+                futures.add(future);
+            }
+
+            List<ApiResponse> responses =
+                    new ArrayList<>();
+
+            for (Future<ApiResponse> future : futures) {
+
+                try {
+
+                    responses.add(
+                            future.get()
+                    );
+
+                } catch (Exception e) {
+
+                    log.error(
+                            "Error procesando future",
+                            e
+                    );
+                }
+            }
+
+            long total =
+                    System.currentTimeMillis()
+                            - start;
+
+            return buildResult(
+                    responses,
+                    total
+            );
+
+        } finally {
+
+            executor.shutdown();
+        }
     }
 
     @Override
     public void shutdown() {
-        if (disposable != null && !disposable.isDisposed()) {
-            disposable.dispose();
-        }
-        Schedulers.shutdown();
-        log.info("Schedulers de RxJava cerrados");
+        log.info("RxJavaExecutor shutdown");
+    }
+
+    private ExecutionResult buildResult(
+            List<ApiResponse> responses,
+            long totalDuration) {
+
+        long success =
+                responses.stream()
+                        .filter(ApiResponse::isSuccess)
+                        .count();
+
+        return new ExecutionResult(
+                responses.size(),
+                success,
+                responses.size() - success,
+                totalDuration
+        );
     }
 }

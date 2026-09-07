@@ -1,72 +1,69 @@
-package org.example;
+package org.example.clientv2;
 
+import io.reactivex.rxjava3.core.Single;
 import lombok.AllArgsConstructor;
+import lombok.NoArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.example.config.ConfigLoader;
+import org.example.response.ApiResponse;
 
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.time.Duration;
+
 @AllArgsConstructor
 @Slf4j
 public class HttpApiClientV2  implements ApiClientV2 {
-    private final HttpClient httpClient;
-    private final ConfigLoader config;
 
-    public HttpApiClientV2() {
-        this.config = ConfigLoader.getInstance();
-        this.httpClient = HttpClient.newBuilder()
-                .connectTimeout(Duration.ofMillis(config.getTimeout()))
-                .build();
-    }
+    private final ConfigLoader config;
+    private final HttpClient httpClient;
 
     @Override
-    public ApiResponseV2 callApi() {
+    public Single<ApiResponse> callApi() {
         long startTime = System.currentTimeMillis();
-        String threadName = Thread.currentThread().getName();
 
-        try {
-            log.debug("Hilo {} iniciando llamada", threadName);
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create(config.getApiUrl()))
+                .header("Accept", "application/json")
+                .GET()
+                .build();
 
-            HttpRequest request = HttpRequest.newBuilder()
-                    .uri(URI.create(config.getApiUrl()))
-                    .header("Accept", "application/json")
-                    .timeout(Duration.ofMillis(config.getTimeout()))
-                    .GET()
-                    .build();
+        log.info(
+                "[HTTP-SUBMIT] thread={} url={}",
+                Thread.currentThread().getName(),
+                config.getApiUrl()
+        );
 
-            HttpResponse<String> response = httpClient.send(
-                    request,
-                    HttpResponse.BodyHandlers.ofString()
-            );
+        return Single.fromCompletionStage(
+                        httpClient.sendAsync(
+                                request,
+                                HttpResponse.BodyHandlers.ofString()
+                        )
+                )
+                .map(response -> {
 
-            long duration = System.currentTimeMillis() - startTime;
+                    long duration =
+                            System.currentTimeMillis() - startTime;
 
-            ApiResponseV2 apiResponse = ApiResponseV2.builder()
-                    .threadName(threadName)
-                    .statusCode(response.statusCode())
-                    .responseBody(response.body())
-                    .duration(duration)
-                    .success(response.statusCode() >= 200 && response.statusCode() < 300)
-                    .build();
+                    log.info(
+                            "[HTTP-RESPONSE] thread={} duration={}ms status={}",
+                            Thread.currentThread().getName(),
+                            duration,
+                            response.statusCode()
+                    );
 
-            log.info("Hilo {} completado en {}ms - Status: {}",
-                    threadName, duration, response.statusCode());
-
-            return apiResponse;
-
-        } catch (Exception e) {
-            long duration = System.currentTimeMillis() - startTime;
-            log.error("Hilo {} falló: {}", threadName, e.getMessage());
-
-            return ApiResponseV2.builder()
-                    .threadName(threadName)
-                    .statusCode(500)
-                    .responseBody("Error: " + e.getMessage())
-                    .duration(duration)
-                    .success(false)
-                    .build();
-        }
+                    return ApiResponse.builder()
+                            .threadName(Thread.currentThread().getName())
+                            .statusCode(response.statusCode())
+                            .responseBody(response.body())
+                            .duration(duration)
+                            .success(
+                                    response.statusCode() >= 200
+                                            && response.statusCode() < 300
+                            )
+                            .build();
+                });
     }
+
 }

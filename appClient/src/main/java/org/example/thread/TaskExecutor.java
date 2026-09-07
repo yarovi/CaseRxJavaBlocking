@@ -1,6 +1,8 @@
-package org.example;
+package org.example.thread;
+
+import org.example.dto.ExecutionResult;
 
 public interface TaskExecutor {
-    void executeTasks();
+    ExecutionResult executeTasks();
     void shutdown();
 }

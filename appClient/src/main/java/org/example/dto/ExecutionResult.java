@@ -1,4 +1,9 @@
 package org.example.dto;
 
-public class ExecutionResult {
+public record ExecutionResult(
+        int total,
+        long successful,
+        long failed,
+        long totalDuration
+) {
 }

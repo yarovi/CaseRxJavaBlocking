@@ -1,8 +1,9 @@
-package org.example;
+package org.example.runner;
 
 import lombok.extern.slf4j.Slf4j;
-
-import java.util.concurrent.TimeUnit;
+import org.example.dto.ExecutionResult;
+import org.example.thread.v1.RxJavaExecutor;
+import org.example.thread.TaskExecutor;
 
 /**
  * Hello RxJava!
@@ -12,50 +13,42 @@ import java.util.concurrent.TimeUnit;
 @Slf4j
 public class App 
 {
-    public static void main( String[] args )
-    {
-        System.out.println( "Hello RxJava!" );
+    public static void main(String[] args) {
 
-        log.info("Iniciando aplicación de pruebas concurrentes");
+        run(
+                "TRADICIONAL",
+                new RxJavaExecutor()
+        );
 
-        try {
-            // Ejecución tradicional
-            executeWithTraditional();
 
-            // Pequeña pausa entre ejecuciones
-            TimeUnit.SECONDS.sleep(2);
-
-            // Ejecución con RxJava
-            executeWithRxJava();
-
-        } catch (InterruptedException e) {
-            log.error("Error en ejecución principal: {}", e.getMessage());
-            Thread.currentThread().interrupt();
-        }
-
-        log.info("Aplicación finalizada");
     }
 
-    private static void executeWithTraditional() {
-        TaskExecutor executor = new TraditionalThreadExecutor();
-        try {
-            executor.executeTasks();
-        } finally {
-            executor.shutdown();
-        }
-    }
+    private static void run(
+            String name,
+            TaskExecutor executor) {
 
-    private static void executeWithRxJava() {
-        TaskExecutor executor = new RxJavaExecutor();
-        try {
-            executor.executeTasks();
-            // Esperar que termine RxJava (es asíncrono)
-            TimeUnit.SECONDS.sleep(5);
-        } catch (InterruptedException e) {
-            log.error("Error en ejecución RxJava: {}", e.getMessage());
-            Thread.currentThread().interrupt();
-        } finally {
-            executor.shutdown();
-        }
+        log.info(
+                "\n\n========== {} ==========",
+                name
+        );
+
+        ExecutionResult result =
+                executor.executeTasks();
+
+        log.info(
+                """
+                
+                Resultado:
+                Total      : {}
+                Exitosos   : {}
+                Fallidos   : {}
+                Duración   : {} ms
+                
+                """,
+                result.total(),
+                result.successful(),
+                result.failed(),
+                result.totalDuration()
+        );
     }
 }

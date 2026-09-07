@@ -27,8 +27,8 @@ public class ControllerFibonacciReactive {
         long inicio = System.currentTimeMillis();
 
         // 1. I/O simulado (no bloqueante) - como consulta a BD reactiva
-        Mono<Void> ioSimulado = Mono.delay(Duration.ofMillis(500))
-                .then();
+        Mono<String> ioSimulado = Mono.delay(Duration.ofMillis(500))
+                .thenReturn("I/O completado");
 
         // 2. CPU intensivo (se ejecuta en scheduler dedicado)
         Mono<Double> cpuResult = Mono.fromCallable(() -> calcularPi(1_000_000))
@@ -68,5 +68,88 @@ public class ControllerFibonacciReactive {
         //         .uri("https://api.externa.com/datos")
         //         .retrieve()
         //         .bodyToMono(String.class);
+    }
+
+    @GetMapping("/simulacion-realista2")
+    public Mono<Map<String, Object>> simulacionRealista2() {
+        long inicio = System.currentTimeMillis();
+        Mono<String> ioSimulado =
+                Mono.delay(Duration.ofMillis(500))
+                        .thenReturn("I/O completado")
+                        .doOnSubscribe(s ->
+                                System.out.printf(
+                                        "[IO-START] thread=%s%n",
+                                        Thread.currentThread().getName()
+                                ))
+                        .doOnSuccess(value ->
+                                System.out.printf(
+                                        "[IO-END] value=%s thread=%s%n",
+                                        value,
+                                        Thread.currentThread().getName()
+                                ));
+
+        Mono<Double> cpuResult =
+                Mono.fromCallable(() -> calcularPi(1_000_000))
+                        .subscribeOn(Schedulers.parallel())
+                        .doOnSubscribe(s ->
+                                System.out.printf(
+                                        "[CPU-START] thread=%s%n",
+                                        Thread.currentThread().getName()
+                                ))
+                        .doOnSuccess(value ->
+                                System.out.printf(
+                                        "[CPU-END] thread=%s%n",
+                                        Thread.currentThread().getName()
+                                ));
+
+        Mono<String> datosExternos =
+                llamadaExternaNoBloqueante()
+                        .doOnSubscribe(s ->
+                                System.out.printf(
+                                        "[EXTERNAL-START] thread=%s%n",
+                                        Thread.currentThread().getName()
+                                ))
+                        .doOnSuccess(value ->
+                                System.out.printf(
+                                        "[EXTERNAL-END] value=%s thread=%s%n",
+                                        value,
+                                        Thread.currentThread().getName()
+                                ));
+
+        return Mono.zip(
+                        ioSimulado,
+                        cpuResult,
+                        datosExternos
+                )
+                .doOnSubscribe(s ->
+                        System.out.printf(
+                                "[ZIP-SUBSCRIBE] thread=%s%n",
+                                Thread.currentThread().getName()
+                        )
+                )
+                .doOnNext(tuple ->
+                        System.out.printf(
+                                "[ZIP-READY] Ya tengo los 3 resultados | thread=%s%n",
+                                Thread.currentThread().getName()
+                        )
+                )
+                .map(tuple -> {
+
+                    System.out.printf(
+                            "[MAP] Construyendo respuesta | thread=%s%n",
+                            Thread.currentThread().getName()
+                    );
+
+                    long fin = System.currentTimeMillis();
+
+                    Map<String, Object> response = new HashMap<>();
+
+                    response.put("tiempo", fin - inicio);
+                    response.put("io", tuple.getT1());
+                    response.put("cpuResult", tuple.getT2());
+                    response.put("datosExternos", tuple.getT3());
+
+                    return response;
+                });
     }
 }

@@ -1,36 +1,58 @@
-package org.example;
+package org.example.runner;
 
 import lombok.extern.slf4j.Slf4j;
+import org.example.clientv2.ApiClientV2;
+import org.example.clientv2.HttpApiClientV2;
+import org.example.config.ConfigLoader;
+import org.example.dto.ExecutionResult;
+import org.example.thread.TaskExecutor;
+import org.example.thread.v2.RxJavaExecutorV2;
 
-import java.util.concurrent.TimeUnit;
+import java.net.http.HttpClient;
 
 @Slf4j
 public class AppV2 {
     public static void main(String[] args) {
-        /*log.info("=== APLICACIÓN DE PRUEBAS CONCURRENTES CON RXJAVA ===");
 
-        RxJavaExecutor executor = new RxJavaExecutor();
+        log.info("=== RXJAVA + HTTP NON-BLOCKING ===");
 
-        try {
-            // EJECUCIÓN PRINCIPAL CON RXJAVA
-            executor.executeConcurrentCalls();
+        // 1. Configuración
+        ConfigLoader config =
+                ConfigLoader.getInstance();
 
-            // Pequeña pausa para demostrar ejecución en paralelo
-            TimeUnit.SECONDS.sleep(1);
+        // 2. Cliente HTTP no bloqueante del JDK
+        HttpClient httpClient =
+                HttpClient.newHttpClient();
 
-            // EJECUCIÓN ALTERNATIVA (PARALLEL)
-            executor.executeConcurrentCallsParallel();
+        // 3. Nuestro adaptador HTTP
+        ApiClientV2 apiClient =
+                new HttpApiClientV2(
+                        config,
+                        httpClient
+                );
 
-            // Esperamos que termine
-            TimeUnit.SECONDS.sleep(3);
+        // 4. Ejecutor RxJava
+        TaskExecutor executor =
+                new RxJavaExecutorV2(
+                        config,
+                        apiClient
+                );
 
-        } catch (InterruptedException e) {
-            log.error("Error en ejecución principal", e);
-            Thread.currentThread().interrupt();
-        } finally {
-            executor.shutdown();
-        }
+        ExecutionResult result =
+                executor.executeTasks();
 
-        log.info("=== APLICACIÓN FINALIZADA ===");*/
+        log.info("""
+                
+                Resultado V2:
+                Total      : {}
+                Exitosos   : {}
+                Fallidos   : {}
+                Duración   : {} ms
+                """,
+                result.total(),
+                result.successful(),
+                result.failed(),
+                result.totalDuration()
+        );
     }
 }
